@@ -13,12 +13,12 @@ object News {
     /** `read(start, length)` as [Remote.readRange]; start null = the file's last `length` bytes. */
     fun interface Reader { suspend fun read(start: Long?, length: Int): Pair<ByteArray, Long>? }
 
-    private class Entry(val method: Int, val compressed: Long, val offset: Long)
+    internal class Entry(val method: Int, val compressed: Long, val offset: Long, val size: Long = 0L)
 
     private fun u16(b: ByteArray, at: Int) = (b[at].toInt() and 0xff) or ((b[at + 1].toInt() and 0xff) shl 8)
     private fun u32(b: ByteArray, at: Int) = u16(b, at).toLong() or (u16(b, at + 2).toLong() shl 16)
 
-    private suspend fun directory(read: Reader, tailSize: Int = 65536): Map<String, Entry>? {
+    internal suspend fun directory(read: Reader, tailSize: Int = 65536): Map<String, Entry>? {
         val (tail, total) = read.read(null, tailSize) ?: return null
         var at = -1
         for (i in tail.size - 22 downTo 0) if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4b.toByte() && tail[i + 2] == 5.toByte() && tail[i + 3] == 6.toByte()) { at = i; break }
@@ -35,18 +35,23 @@ object News {
         while (i + 46 <= cd.size && cd[i] == 0x50.toByte() && cd[i + 1] == 0x4b.toByte() && cd[i + 2] == 1.toByte() && cd[i + 3] == 2.toByte()) {
             val method = u16(cd, i + 10)
             val comp = u32(cd, i + 20)
+            val full = u32(cd, i + 24)
             val n = u16(cd, i + 28)
             val x = u16(cd, i + 30)
             val c = u16(cd, i + 32)
             val offset = u32(cd, i + 42)
             if (i + 46 + n > cd.size) break
-            out[String(cd, i + 46, n, Charsets.UTF_8)] = Entry(method, comp, offset)
+            out[String(cd, i + 46, n, Charsets.UTF_8)] = Entry(method, comp, offset, full)
             i += 46 + n + x + c
         }
         return out
     }
 
-    private suspend fun member(read: Reader, entries: Map<String, Entry>, wanted: String, limit: Long = 400_000): String? {
+    internal suspend fun member(read: Reader, entries: Map<String, Entry>, wanted: String, limit: Long = 400_000): String? =
+        bytes(read, entries, wanted, limit)?.let { com.freedomfighter.readersbooks.books.Quotes.double(String(it, Charsets.UTF_8)) }
+
+    /** One file of the EPUB, read where it lies; null when it is not there, is larger than `limit` packed, or would not come. */
+    internal suspend fun bytes(read: Reader, entries: Map<String, Entry>, wanted: String, limit: Long): ByteArray? {
         val name = if (wanted in entries) wanted else entries.keys.firstOrNull { it.equals(wanted, ignoreCase = true) } ?: return null
         val e = entries.getValue(name)
         if (e.compressed > limit) return null
@@ -56,7 +61,7 @@ object News {
         val x = u16(head, 28)
         val from = 30 + n + x
         val data = head.copyOfRange(minOf(from, head.size), minOf(head.size, from + e.compressed.toInt()))
-        val bytes = when (e.method) {
+        return when (e.method) {
             0 -> data
             8 -> runCatching {
                 val inf = Inflater(true)
@@ -71,12 +76,11 @@ object News {
                 inf.end()
                 out.toByteArray()
             }.getOrNull() ?: return null
-            else -> return null
+            else -> null
         }
-        return com.freedomfighter.readersbooks.books.Quotes.double(String(bytes, Charsets.UTF_8))
     }
 
-    private fun normalize(path: String): String {
+    internal fun normalize(path: String): String {
         val parts = ArrayList<String>()
         for (seg in path.split('/')) when (seg) {
             "", "." -> {}
@@ -141,7 +145,7 @@ object News {
         return Told(structured >= 2, date, title)
     }
 
-    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'")
+    internal fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'")
 
     /** When an issue came out, as the drive knows it: the file's creation, else its last change. */
     fun date(b: RemoteBook): Long = if (b.created > 0) b.created else b.modified

@@ -198,6 +198,10 @@
     <string name="by_periodical_hint">eine Zeile pro Zeitung oder Kanal</string>
     <string name="every_issue">jede Ausgabe</string>
     <string name="every_issue_hint">alle Ausgaben nacheinander</string>
+    <string name="newsstand">Kiosk</string>
+    <string name="newsstand_hint">ein Bild und die grossen Titel jeder Ausgabe</string>
+    <string name="plain_list">einfache Liste</string>
+    <string name="plain_list_hint">eine Zeile pro Ausgabe</string>
     <string name="latest_issue_first">neueste Ausgabe zuerst</string>
     <plurals name="n_periodicals">
         <item quantity="one">%d Zeitschrift</item>

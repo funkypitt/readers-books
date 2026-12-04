@@ -210,6 +210,10 @@
     <string name="by_periodical_hint">строка на газету или канал</string>
     <string name="every_issue">каждый выпуск</string>
     <string name="every_issue_hint">все выпуски подряд</string>
+    <string name="newsstand">киоск</string>
+    <string name="newsstand_hint">картинка и главные заголовки каждого номера</string>
+    <string name="plain_list">простой список</string>
+    <string name="plain_list_hint">одна строка на номер</string>
     <string name="latest_issue_first">сначала с последним выпуском</string>
     <plurals name="n_periodicals">
         <item quantity="one">%d издание</item>

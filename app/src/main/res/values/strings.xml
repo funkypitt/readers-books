@@ -200,6 +200,10 @@
     <string name="by_periodical_hint">one line per newspaper or channel</string>
     <string name="every_issue">every issue</string>
     <string name="every_issue_hint">all the issues, one after the other</string>
+    <string name="newsstand">newsstand</string>
+    <string name="newsstand_hint">a picture and the main headlines of each issue</string>
+    <string name="plain_list">plain list</string>
+    <string name="plain_list_hint">one line per issue</string>
     <string name="latest_issue_first">the latest issue first</string>
     <plurals name="n_periodicals">
         <item quantity="one">%d periodical</item>

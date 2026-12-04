@@ -201,6 +201,10 @@
     <string name="by_periodical_hint">uma linha por jornal ou canal</string>
     <string name="every_issue">cada número</string>
     <string name="every_issue_hint">todos os números de seguida</string>
+    <string name="newsstand">quiosque</string>
+    <string name="newsstand_hint">uma imagem e os grandes títulos de cada edição</string>
+    <string name="plain_list">lista simples</string>
+    <string name="plain_list_hint">uma linha por edição</string>
     <string name="latest_issue_first">último número primeiro</string>
     <plurals name="n_periodicals">
         <item quantity="one">%d publicação</item>

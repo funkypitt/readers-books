@@ -388,15 +388,19 @@ fun NewsScreen(nav: Nav, app: App) {
     val kinds by app.remote.kinds.collectAsState()
     val books = remember(index, kinds, s.libraryFolders, s.libraryExcluded) { app.remote.news(s, kinds) }
     val toggle = listOf(MenuItem(stringResource(if (s.newsByPeriodical) R.string.every_issue else R.string.by_periodical),
-        secondary = stringResource(if (s.newsByPeriodical) R.string.every_issue_hint else R.string.by_periodical_hint)) { app.prefs.setNewsByPeriodical(!s.newsByPeriodical) })
+        secondary = stringResource(if (s.newsByPeriodical) R.string.every_issue_hint else R.string.by_periodical_hint)) { app.prefs.setNewsByPeriodical(!s.newsByPeriodical) },
+        kioskToggle(app, s))
+    val periodicals = remember(books, kinds) { app.remote.periodicals(s, kinds) }
     if (!s.newsByPeriodical) {
+        // the newsstand names each issue by its periodical
+        val names = remember(periodicals) { periodicals.flatMap { p -> p.issues.map { it.ref to p.name } }.toMap() }
         BookList(nav, app, stringResource(R.string.news), books, showFolder = true,
             order = pluralStringResource(R.plurals.n_issues, books.size, books.size) + " · " + stringResource(R.string.newest_first),
-            orders = toggle, dated = { app.remote.issueDate(it, kinds) })
+            orders = toggle, dated = { app.remote.issueDate(it, kinds) },
+            masthead = if (s.newsKiosk) ({ names[it.ref] ?: it.title }) else null)
         return
     }
     // by periodical: the one with the latest issue first, its issues one tap further
-    val periodicals = remember(books, kinds) { app.remote.periodicals(s, kinds) }
     var menu by remember { mutableStateOf(false) }
     BackHandler { nav.pop() }
     Page {
@@ -406,7 +410,11 @@ fun NewsScreen(nav: Nav, app: App) {
                 item { Small(pluralStringResource(R.plurals.n_periodicals, periodicals.size, periodicals.size) + " · " + stringResource(R.string.latest_issue_first),
                     Modifier.padding(horizontal = rowPadH).padding(top = 8.dp, bottom = 4.dp), maxLines = 1) }
                 items(periodicals, key = { it.key }) { p ->
-                    TextRow(p.name, secondary = pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size) + " · " + stringResource(R.string.latest_issue, dateLabel(p.latest)),
+                    // the newsstand: each periodical by the front page of its latest issue
+                    if (s.newsKiosk) IssueCard(app, s, p.issues.first(), p.name,
+                        pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size) + " · " + stringResource(R.string.latest_issue, dateLabel(p.latest)),
+                        onClick = { nav.push(Screen.Periodical(p.key)) }, onLongPress = {})
+                    else TextRow(p.name, secondary = pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size) + " · " + stringResource(R.string.latest_issue, dateLabel(p.latest)),
                         size = LocalTypo.current.title) { nav.push(Screen.Periodical(p.key)) }
                 }
             }
@@ -427,8 +435,14 @@ fun PeriodicalScreen(nav: Nav, app: App, key: String) {
     val books = periodical?.issues ?: emptyList()
     BookList(nav, app, periodical?.name ?: stringResource(R.string.news), books,
         order = pluralStringResource(R.plurals.n_issues, books.size, books.size) + " · " + stringResource(R.string.newest_first),
-        orders = emptyList(), dated = { app.remote.issueDate(it, kinds) }, titled = { Periodicals.issueTitle(it, app.remote.issueTitle(it, kinds)) })
+        orders = listOf(kioskToggle(app, s)), dated = { app.remote.issueDate(it, kinds) }, titled = { Periodicals.issueTitle(it, app.remote.issueTitle(it, kinds)) },
+        masthead = if (s.newsKiosk) ({ periodical?.name ?: it.title }) else null)
 }
+
+/** The news as a newsstand, or back as plain lines: offered in the menus of the news. */
+@Composable
+private fun kioskToggle(app: App, s: Settings) = MenuItem(stringResource(if (s.newsKiosk) R.string.plain_list else R.string.newsstand),
+    secondary = stringResource(if (s.newsKiosk) R.string.plain_list_hint else R.string.newsstand_hint)) { app.prefs.setNewsKiosk(!s.newsKiosk) }
 
 @Composable
 fun AllBooksScreen(nav: Nav, app: App) {
@@ -479,11 +493,13 @@ fun SearchScreen(nav: Nav, app: App) {
  * shelf is kept, renewed from the drive or removed. `showFolder` names each book's folder on its
  * line, as seen from `base`; `opened` adds when this app last opened each book. `header` sits
  * between the title and the list, `empty` is said when the list has nothing, and the menu
- * offers the search unless this is the search itself.
+ * offers the search unless this is the search itself. With `masthead` (the periodical's name
+ * of an issue) the list is a newsstand: each issue is a card with its front page ([IssueCard]).
  */
 @Composable
 private fun BookList(nav: Nav, app: App, title: String, books: List<RemoteBook>, order: String, orders: List<MenuItem>, footer: List<MenuItem> = emptyList(), showFolder: Boolean = false, base: String = "", opened: Map<String, Long>? = null,
-                     empty: String? = null, searchable: Boolean = true, header: (@Composable () -> Unit)? = null, dated: (RemoteBook) -> Long = { it.modified }, titled: (RemoteBook) -> String = { it.title }) {
+                     empty: String? = null, searchable: Boolean = true, header: (@Composable () -> Unit)? = null, dated: (RemoteBook) -> Long = { it.modified }, titled: (RemoteBook) -> String = { it.title },
+                     masthead: ((RemoteBook) -> String)? = null) {
     val s by app.prefs.settings.collectAsState()
     val shelf by app.library.books.collectAsState()
     val pending by app.downloads.pending.collectAsState()
@@ -523,6 +539,11 @@ private fun BookList(nav: Nav, app: App, title: String, books: List<RemoteBook>,
                         openedLabel, if (showFolder) Folders.relative(base, b.folder).ifEmpty { if (base.isEmpty()) rootFolder else "" } else "",
                         dateLabel(dated(b)), b.extension, sizeLabel(b.size)
                     ).filter { it.isNotEmpty() }.joinToString(" · ")
+                    if (masthead != null) {
+                        val state = if (b.ref in pending) stringResource(R.string.downloading) else if (copy?.kept == true) stringResource(R.string.kept) else if (copy != null) stringResource(R.string.on_shelf) else ""
+                        IssueCard(app, s, b, masthead(b), listOf(dateLabel(dated(b)), state).filter { it.isNotEmpty() }.joinToString(" · "), onClick = { open(b) }, onLongPress = { bookMenu = b })
+                        return@items
+                    }
                     val interaction = remember { MutableInteractionSource() }
                     Column(Modifier.fillMaxWidth().tileCard(rowSurface(interaction)).pressable(onClick = { open(b) }, onLongPress = { bookMenu = b }, interactionSource = interaction).padding(horizontal = rowInset(), vertical = rowPadV * 0.7f)) {
                         T(titled(b), size = LocalTypo.current.title, maxLines = 2)

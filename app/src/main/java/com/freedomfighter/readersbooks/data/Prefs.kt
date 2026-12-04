@@ -49,6 +49,8 @@ data class Settings(
     val libraryTopFolders: Boolean = false,
     /** The news as a list of periodicals, each with its issues, instead of every issue in one list. */
     val newsByPeriodical: Boolean = false,
+    /** The news as a newsstand: each issue with a picture and its longest articles' headlines, instead of a line. */
+    val newsKiosk: Boolean = false,
     /** A folder of the library lists the books of the folders inside it too. */
     val librarySubfolders: Boolean = false,
     /** The folders of the drive that make the library (paths below its top); empty = the whole drive. */
@@ -97,6 +99,7 @@ class Prefs(context: Context) {
         shelfSort = enumOr(sp.getString("shelf_sort", null), ShelfSort.OPENED),
         libraryTopFolders = sp.getBoolean("library_top_folders", false),
         newsByPeriodical = sp.getBoolean("news_by_periodical", false),
+        newsKiosk = sp.getBoolean("news_kiosk", false),
         librarySubfolders = sp.getBoolean("library_subfolders", false),
         libraryFolders = (sp.getStringSet("library_folders", null) ?: emptySet()).filter { it.isNotEmpty() }.sorted(),
         libraryExcluded = (sp.getStringSet("library_excluded", null) ?: emptySet()).filter { it.isNotEmpty() }.sorted(),
@@ -120,6 +123,7 @@ class Prefs(context: Context) {
     fun setFolderSort(v: FolderSort) = sp.edit().putString("folder_sort", v.name).apply()
     fun setShelfSort(v: ShelfSort) = sp.edit().putString("shelf_sort", v.name).apply()
     fun setNewsByPeriodical(v: Boolean) = sp.edit().putBoolean("news_by_periodical", v).apply()
+    fun setNewsKiosk(v: Boolean) = sp.edit().putBoolean("news_kiosk", v).apply()
     fun setLibraryTopFolders(v: Boolean) = sp.edit().putBoolean("library_top_folders", v).apply()
     fun setLibrarySubfolders(v: Boolean) = sp.edit().putBoolean("library_subfolders", v).apply()
     /** The folders that make the library; chosen, the choice is no longer to be offered. */
