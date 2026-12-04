@@ -45,7 +45,7 @@ object BookParser {
         val magazine = book.magazine?.let { m ->
             Magazine(m.articles.map { a -> Magazine.Article(firstPart[a.chapter], a.category, a.title, a.author, a.image) })
         }
-        return Book(book.title, chapters, magazine)
+        return Book(book.title, chapters, magazine, book.where.mapValues { firstPart[it.value] })
     }
 
     // ---- EPUB ------------------------------------------------------------------------
@@ -141,9 +141,10 @@ object BookParser {
                 val articles = magazine.articles.map { a -> Magazine.Article(remap.getValue(a.chapter), a.category, a.title, a.author, a.image) }
                 // the article's title is the chapter's title (the nav link text also holds category and author)
                 val titleOf = HashMap<Int, String>(); magazine.articles.forEach { titleOf.putIfAbsent(it.chapter, it.title) }
-                return Book(title, keep.map { c -> Book.Chapter(titleOf[c] ?: chapters[c].title, chapters[c].blocks) }, Magazine(articles))
+                return Book(title, keep.map { c -> Book.Chapter(titleOf[c] ?: chapters[c].title, chapters[c].blocks) }, Magazine(articles),
+                    chapterByPath.filterValues { it in remap }.mapValues { remap.getValue(it.value) })
             }
-            return Book(title, chapters)
+            return Book(title, chapters, where = chapterByPath)
         }
     }
 

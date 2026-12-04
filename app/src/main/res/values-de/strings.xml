@@ -212,4 +212,9 @@
     <string name="looking_for_more">Suche läuft… %1$d/%2$d</string>
     <string name="newest_first">die neuesten zuerst</string>
     <string name="on_the_drive">auf dem Laufwerk</string>
+    <string name="refresh_on_opening">beim Öffnen aktualisieren</string>
+    <string name="refresh_on_opening_hint">neue Ausgaben werden bei jedem Öffnen der Nachrichten gesucht</string>
+    <string name="no_refresh_on_opening">beim Öffnen nicht aktualisieren</string>
+    <string name="no_refresh_on_opening_hint">neue Ausgaben kommen nur mit «jetzt synchronisieren»</string>
+    <string name="looking_for_issues">neue Ausgaben werden gesucht…</string>
 </resources>

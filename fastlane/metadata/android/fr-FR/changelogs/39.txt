@@ -1,0 +1,1 @@
+Au kiosque, toucher un titre ouvre le numéro à cet article. Le kiosque est désormais la présentation des actualités, sauf si « liste simple » est choisie. Ouvrir les actualités cherche les nouveaux numéros sur le drive (le menu ⋯ des actualités le désactive).

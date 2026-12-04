@@ -389,31 +389,51 @@ fun NewsScreen(nav: Nav, app: App) {
     val books = remember(index, kinds, s.libraryFolders, s.libraryExcluded) { app.remote.news(s, kinds) }
     val toggle = listOf(MenuItem(stringResource(if (s.newsByPeriodical) R.string.every_issue else R.string.by_periodical),
         secondary = stringResource(if (s.newsByPeriodical) R.string.every_issue_hint else R.string.by_periodical_hint)) { app.prefs.setNewsByPeriodical(!s.newsByPeriodical) },
-        kioskToggle(app, s))
+        kioskToggle(app, s),
+        MenuItem(stringResource(if (s.newsRefresh) R.string.no_refresh_on_opening else R.string.refresh_on_opening),
+            secondary = stringResource(if (s.newsRefresh) R.string.no_refresh_on_opening_hint else R.string.refresh_on_opening_hint)) { app.prefs.setNewsRefresh(!s.newsRefresh) })
     val periodicals = remember(books, kinds) { app.remote.periodicals(s, kinds) }
+    // opening the news looks for new issues, in the folders that hold issues (unless it was turned off)
+    val refreshing by app.remote.newsRefreshing.collectAsState()
+    LaunchedEffect(s.newsRefresh) {
+        if (s.newsRefresh) app.remote.refreshNews(s, app.library.books.value.filter { it.source != null }.associate { it.source!! to it.magazine })
+    }
+    val looking = if (refreshing) " · " + stringResource(R.string.looking_for_issues) else ""
     if (!s.newsByPeriodical) {
         // the newsstand names each issue by its periodical
         val names = remember(periodicals) { periodicals.flatMap { p -> p.issues.map { it.ref to p.name } }.toMap() }
         BookList(nav, app, stringResource(R.string.news), books, showFolder = true,
-            order = pluralStringResource(R.plurals.n_issues, books.size, books.size) + " · " + stringResource(R.string.newest_first),
+            order = pluralStringResource(R.plurals.n_issues, books.size, books.size) + " · " + stringResource(R.string.newest_first) + looking,
             orders = toggle, dated = { app.remote.issueDate(it, kinds) },
             masthead = if (s.newsKiosk) ({ names[it.ref] ?: it.title }) else null)
         return
     }
     // by periodical: the one with the latest issue first, its issues one tap further
     var menu by remember { mutableStateOf(false) }
+    val pending by app.downloads.pending.collectAsState()
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf<Throwable?>(null) }
     BackHandler { nav.pop() }
     Page {
         Column(Modifier.fillMaxSize()) {
             ScreenTitle(stringResource(R.string.news), onBack = { nav.pop() }, trailing = "⋯", onTrailing = { menu = true })
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
-                item { Small(pluralStringResource(R.plurals.n_periodicals, periodicals.size, periodicals.size) + " · " + stringResource(R.string.latest_issue_first),
+                item { Small(pluralStringResource(R.plurals.n_periodicals, periodicals.size, periodicals.size) + " · " + stringResource(R.string.latest_issue_first) + looking,
                     Modifier.padding(horizontal = rowPadH).padding(top = 8.dp, bottom = 4.dp), maxLines = 1) }
+                failed?.let { e -> item { Small(fetchError(e), Modifier.padding(horizontal = rowPadH, vertical = rowPadV), maxLines = 4) } }
                 items(periodicals, key = { it.key }) { p ->
-                    // the newsstand: each periodical by the front page of its latest issue
-                    if (s.newsKiosk) IssueCard(app, s, p.issues.first(), p.name,
-                        pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size) + " · " + stringResource(R.string.latest_issue, dateLabel(p.latest)),
-                        onClick = { nav.push(Screen.Periodical(p.key)) }, onLongPress = {})
+                    // the newsstand: each periodical by the front page of its latest issue; a headline opens that issue at its article
+                    val latest = p.issues.first()
+                    if (s.newsKiosk) IssueCard(app, s, latest, p.name,
+                        listOf(pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size), stringResource(R.string.latest_issue, dateLabel(p.latest)),
+                            if (latest.ref in pending) stringResource(R.string.downloading) else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                        onClick = { nav.push(Screen.Periodical(p.key)) }, onLongPress = {},
+                        onArticle = { headline, path ->
+                            if (app.library.bySource(latest.ref) != null || latest.ref !in pending) {
+                                failed = null
+                                scope.launch { openIssue(nav, app, s, latest, headline, path).onFailure { failed = it } }
+                            }
+                        })
                     else TextRow(p.name, secondary = pluralStringResource(R.plurals.n_issues, p.issues.size, p.issues.size) + " · " + stringResource(R.string.latest_issue, dateLabel(p.latest)),
                         size = LocalTypo.current.title) { nav.push(Screen.Periodical(p.key)) }
                 }
@@ -437,6 +457,23 @@ fun PeriodicalScreen(nav: Nav, app: App, key: String) {
         order = pluralStringResource(R.plurals.n_issues, books.size, books.size) + " · " + stringResource(R.string.newest_first),
         orders = listOf(kioskToggle(app, s)), dated = { app.remote.issueDate(it, kinds) }, titled = { Periodicals.issueTitle(it, app.remote.issueTitle(it, kinds)) },
         masthead = if (s.newsKiosk) ({ periodical?.name ?: it.title }) else null)
+}
+
+/**
+ * An issue of the drive opened: fetched first when it is not on the phone. With a `headline` of
+ * its front page (and the `path` of that article's page when it is known) it opens at that
+ * article — where it was left, else at its top; an issue that has no such article opens as it
+ * always does.
+ */
+private suspend fun openIssue(nav: Nav, app: App, s: Settings, b: RemoteBook, headline: String? = null, path: String? = null): Result<Entry> {
+    val got = app.library.bySource(b.ref)?.let { Result.success(it) } ?: app.downloads.fetch(s, b)
+    val e = got.getOrNull() ?: return got
+    val start = if (headline == null) null else withContext(Dispatchers.IO) { runCatching { app.library.book(e).chapterOf(path, headline) }.getOrNull() }
+    if (start == null) { nav.openBook(e); return got }
+    val at = e.places[start]
+    app.library.savePosition(e.id, at?.chapter ?: start, at?.charOffset ?: 0, e.progress, article = if (e.magazine) start else null)
+    nav.push(Screen.Book(e.id))
+    return got
 }
 
 /** The news as a newsstand, or back as plain lines: offered in the menus of the news. */
@@ -510,15 +547,10 @@ private fun BookList(nav: Nav, app: App, title: String, books: List<RemoteBook>,
     var failed by remember { mutableStateOf<Throwable?>(null) }
     val rootFolder = stringResource(R.string.root_folder)
     val yesterday = stringResource(R.string.yesterday)
-    fun open(b: RemoteBook) {
-        app.library.bySource(b.ref)?.let { e -> nav.openBook(e); return }
-        if (b.ref in pending) return
+    fun open(b: RemoteBook, headline: String? = null, path: String? = null) {
+        if (app.library.bySource(b.ref) == null && b.ref in pending) return
         failed = null
-        scope.launch {
-            val r = app.downloads.fetch(s, b)
-            r.onSuccess { e -> nav.openBook(e) }
-            r.onFailure { failed = it }
-        }
+        scope.launch { openIssue(nav, app, s, b, headline, path).onFailure { failed = it } }
     }
     BackHandler { nav.pop() }
     Page {
@@ -541,7 +573,8 @@ private fun BookList(nav: Nav, app: App, title: String, books: List<RemoteBook>,
                     ).filter { it.isNotEmpty() }.joinToString(" · ")
                     if (masthead != null) {
                         val state = if (b.ref in pending) stringResource(R.string.downloading) else if (copy?.kept == true) stringResource(R.string.kept) else if (copy != null) stringResource(R.string.on_shelf) else ""
-                        IssueCard(app, s, b, masthead(b), listOf(dateLabel(dated(b)), state).filter { it.isNotEmpty() }.joinToString(" · "), onClick = { open(b) }, onLongPress = { bookMenu = b })
+                        IssueCard(app, s, b, masthead(b), listOf(dateLabel(dated(b)), state).filter { it.isNotEmpty() }.joinToString(" · "), onClick = { open(b) }, onLongPress = { bookMenu = b },
+                            onArticle = { headline, path -> open(b, headline, path) })
                         return@items
                     }
                     val interaction = remember { MutableInteractionSource() }

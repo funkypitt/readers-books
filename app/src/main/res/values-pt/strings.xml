@@ -215,4 +215,9 @@
     <string name="looking_for_more">procurando mais… %1$d/%2$d</string>
     <string name="newest_first">os mais recentes primeiro</string>
     <string name="on_the_drive">no disco</string>
+    <string name="refresh_on_opening">atualizar ao abrir</string>
+    <string name="refresh_on_opening_hint">as novas edições são procuradas sempre que se abrem as notícias</string>
+    <string name="no_refresh_on_opening">não atualizar ao abrir</string>
+    <string name="no_refresh_on_opening_hint">as novas edições só chegam com «sincronizar agora»</string>
+    <string name="looking_for_issues">a procurar novas edições…</string>
 </resources>

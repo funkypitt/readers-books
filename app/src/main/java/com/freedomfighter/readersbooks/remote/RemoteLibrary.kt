@@ -59,6 +59,8 @@ data class Folder(val path: String, val count: Int, val modified: Long = 0L, val
 /** Where Reader's Podcasts puts what was said in an episode, a small book each. */
 const val TRANSCRIPTS_FOLDER = "transcriptions"
 private const val MAX_FOLDERS = 20000
+/** The news are not looked for again on the drive sooner than this after the last time. */
+private const val NEWS_REFRESH_EVERY = 5 * 60_000L
 private const val PARALLEL = 3
 private const val ATTEMPTS = 3
 
@@ -335,6 +337,33 @@ class RemoteLibrary(private val context: Context) {
         } catch (e: CancellationException) { throw e
         } catch (e: Throwable) { return Result.failure(e)
         } finally { refreshing = false }
+    }
+
+    private val _newsRefreshing = MutableStateFlow(false)
+    /** True while the folders of the news are looked at again ([refreshNews]). */
+    val newsRefreshing: StateFlow<Boolean> = _newsRefreshing
+    @Volatile private var newsRefreshed = 0L
+
+    /**
+     * The news brought up to date without a sync of the whole drive: the folders that hold issues
+     * are listed again (each with the folders inside it), and what is new there is told apart
+     * (`known`: as for [sortBooks]). Not while a sync runs (it brings them), and not again within
+     * [NEWS_REFRESH_EVERY] — coming back from an issue is no reason to ask the drive again. In the
+     * background; what cannot be read leaves things as they are.
+     */
+    fun refreshNews(s: Settings, known: Map<String, Boolean>) {
+        val now = System.currentTimeMillis()
+        if (scanning || _newsRefreshing.value || !matches(s) || now - newsRefreshed < NEWS_REFRESH_EVERY) return
+        val folders = Folders.outermost(news(s).map { it.folder })
+        if (folders.isEmpty()) return
+        newsRefreshed = now
+        _newsRefreshing.value = true
+        scope.launch {
+            try {
+                for (f in folders) relist(s, f)
+                sortBooks(s, known)
+            } finally { _newsRefreshing.value = false }
+        }
     }
 
     fun cancel() { job?.cancel(); _progress.value = null }

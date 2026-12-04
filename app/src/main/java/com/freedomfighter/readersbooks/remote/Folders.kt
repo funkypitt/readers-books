@@ -13,6 +13,12 @@ import com.freedomfighter.readersbooks.data.FolderSort
 object Folders {
     fun under(parent: String, folder: String) = parent.isEmpty() || folder == parent || folder.startsWith("$parent/")
 
+    /** Of these folders, the ones that are inside no other of them; the top of the drive is none (listing it is a whole sync). */
+    fun outermost(folders: Collection<String>): List<String> {
+        val named = folders.filter { it.isNotEmpty() }.distinct()
+        return named.filter { f -> named.none { it != f && under(it, f) } }.sorted()
+    }
+
     /** True when the folder, or a folder above it, was left out. */
     fun leftOut(excluded: List<String>, folder: String): Boolean = excluded.any { it.isNotEmpty() && under(it, folder) }
 

@@ -215,4 +215,9 @@
     <string name="looking_for_more">recherche en cours… %1$d/%2$d</string>
     <string name="newest_first">les plus récents d\'abord</string>
     <string name="on_the_drive">sur le drive</string>
+    <string name="refresh_on_opening">mettre à jour à l\'ouverture</string>
+    <string name="refresh_on_opening_hint">les nouveaux numéros sont cherchés à chaque ouverture des actualités</string>
+    <string name="no_refresh_on_opening">ne pas mettre à jour à l\'ouverture</string>
+    <string name="no_refresh_on_opening_hint">les nouveaux numéros n\'arrivent qu\'avec « synchroniser maintenant »</string>
+    <string name="looking_for_issues">recherche de nouveaux numéros…</string>
 </resources>

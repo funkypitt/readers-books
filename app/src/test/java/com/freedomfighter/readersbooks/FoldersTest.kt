@@ -138,4 +138,11 @@ class FoldersTest {
         assertEquals(emptyList<String>(), Folders.search(b, "maigret dune").map { it.name })   // every word, in one book
         assertEquals("l etranger d albert camus", Folders.plain("L’Étranger — d'Albert_Camus."))
     }
+
+    /** The folders the news are looked for in: the outer ones only, never the top of the drive. */
+    @Test fun theOutermostFoldersStandForThoseInside() {
+        assertEquals(listOf("Journaux", "Revues/Economist"), Folders.outermost(listOf("Journaux/2026", "Journaux", "", "Revues/Economist", "Journaux", "Revues/Economist/old")))
+        assertEquals(emptyList<String>(), Folders.outermost(listOf("")))
+        assertEquals(listOf("Journal", "Journaux"), Folders.outermost(listOf("Journaux", "Journal")))
+    }
 }

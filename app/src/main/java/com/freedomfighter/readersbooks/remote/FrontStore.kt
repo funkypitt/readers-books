@@ -20,9 +20,13 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 
-/** The front page of an issue as the newsstand shows it: headlines, and which of them have a picture kept here. */
+/**
+ * The front page of an issue as the newsstand shows it: headlines, which of them have a picture
+ * kept here, and where each article is in the issue (`paths`: empty for a front page read before
+ * they were kept — the headline then finds its article).
+ */
 @Serializable
-data class FrontPage(val titles: List<String> = emptyList(), val pictures: List<Boolean> = emptyList(), val cover: Boolean = false, @kotlinx.serialization.Transient val key: String = "")
+data class FrontPage(val titles: List<String> = emptyList(), val pictures: List<Boolean> = emptyList(), val cover: Boolean = false, val paths: List<String> = emptyList(), @kotlinx.serialization.Transient val key: String = "")
 
 /**
  * The front pages of the issues, kept on the phone once read ([Fronts]): the headlines in a
@@ -94,7 +98,7 @@ class FrontStore(private val context: Context) {
         val cover = front.cover?.let { save(it, "$k-c", LARGE) } ?: false
         // without a cover the first article's picture leads the card: kept large
         val pictures = front.articles.mapIndexed { i, a -> a.picture?.let { save(it, "$k-$i", if (i == 0 && !cover) LARGE else SMALL) } ?: false }
-        val page = FrontPage(front.articles.map { it.title }, pictures, cover, k)
+        val page = FrontPage(front.articles.map { it.title }, pictures, cover, front.articles.map { it.path }, k)
         runCatching { file.writeText(json.encodeToString(FrontPage.serializer(), page)) }
         synchronized(pages) { pages[k] = page }
         prune()

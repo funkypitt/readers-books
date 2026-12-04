@@ -52,6 +52,35 @@ class FrontsTest {
         assertNull(front.cover)
     }
 
+    /** A headline of the newsstand leads to its article in the book as the reader holds it: by its page, else by its words. */
+    @Test fun aHeadlineFindsItsArticleInTheBook() = runBlocking {
+        val bytes = epub(mapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\"/></rootfiles></container>".toByteArray(),
+            "OEBPS/content.opf" to opf(4).toByteArray(),
+            "OEBPS/toc.xhtml" to ("<nav><ol>" + listOf("Court", "Le plus  long", "Moyen", "Long").mapIndexed { i, t ->
+                "<li><a href=\"c$i.xhtml\"><span class=\"toc-cat\">Monde</span> <span class=\"toc-title\">$t</span></a></li>" }.joinToString("") + "</ol></nav>").toByteArray(),
+            "OEBPS/c0.xhtml" to article("Court", 10),
+            // longer than a chapter of the reader: cut in parts, the articles after it move down
+            "OEBPS/c1.xhtml" to article("Le plus  long", 9000),
+            "OEBPS/c2.xhtml" to article("Moyen", 600),
+            "OEBPS/c3.xhtml" to article("Long", 750)))
+        val file = java.io.File.createTempFile("issue", ".epub").apply { writeBytes(bytes); deleteOnExit() }
+        val book = com.freedomfighter.readersbooks.books.BookParser.parse(file, com.freedomfighter.readersbooks.books.BookFormat.EPUB, "x")
+        val front = Fronts.front(reader(bytes))!!
+        assertEquals(listOf("Le plus long", "Long", "Moyen"), front.articles.map { it.title })
+        assertEquals(listOf("OEBPS/c1.xhtml", "OEBPS/c3.xhtml", "OEBPS/c2.xhtml"), front.articles.map { it.path })
+        for (a in front.articles) {
+            val byPage = book.chapterOf(a.path, "")!!
+            assertEquals(a.title, book.chapters[byPage].title.split(Regex("\\s+")).joinToString(" "))
+            assertEquals(byPage, book.chapterOf(null, a.title))
+            assertEquals(byPage, book.magazine!!.articles.first { it.chapter == byPage }.chapter)
+        }
+        assertEquals(true, book.chapterOf("OEBPS/c3.xhtml", "")!! > 3)
+        assertNull(book.chapterOf("OEBPS/nowhere.xhtml", "Rien de tel"))
+        assertNull(book.chapterOf(null, ""))
+    }
+
     @Test fun onlyWhatTheContentsNameIsAnArticle() = runBlocking {
         val bytes = epub(mapOf(
             "OEBPS/content.opf" to opf(3).toByteArray(),

@@ -130,13 +130,32 @@ sealed class Block {
 }
 
 /** A parsed book: paragraphs and images, no styles or links. */
-class Book(val title: String, val chapters: List<Chapter>, val magazine: Magazine? = null) {
+/**
+ * `where`: in an EPUB, the chapter each of its pages begins with, by the page's path in the file
+ * (in small letters) — how an article named from outside the book (the newsstand) is found.
+ */
+class Book(val title: String, val chapters: List<Chapter>, val magazine: Magazine? = null, val where: Map<String, Int> = emptyMap()) {
     class Chapter(val title: String, val blocks: List<Block>) {
         val paragraphs: List<Para> get() = blocks.filterIsInstance<Block.Text>().flatMap { it.paragraphs }
         val length: Int = blocks.sumOf { if (it is Block.Text) it.length else 1 }
     }
     val totalLength: Int = chapters.sumOf { it.length }
     fun charsBefore(chapter: Int): Int = chapters.take(chapter).sumOf { it.length }
+
+    /**
+     * The chapter an article begins with, told by the path of its page in the file, else by its
+     * headline (a front page read before the paths were kept has only that); null when the book
+     * has no such article.
+     */
+    fun chapterOf(path: String?, headline: String): Int? {
+        path?.let { where[it.lowercase()] }?.let { return it }
+        val wanted = sameTitle(headline)
+        if (wanted.isEmpty()) return null
+        magazine?.articles?.firstOrNull { sameTitle(it.title) == wanted }?.let { return it.chapter }
+        return chapters.indexOfFirst { sameTitle(it.title) == wanted }.takeIf { it >= 0 }
+    }
+
+    private fun sameTitle(t: String) = t.replace('\u00a0', ' ').trim().split(Regex("\\s+")).joinToString(" ").lowercase()
 }
 
 /**

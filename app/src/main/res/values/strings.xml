@@ -214,4 +214,9 @@
     <string name="looking_for_more">looking for more… %1$d/%2$d</string>
     <string name="newest_first">the newest first</string>
     <string name="on_the_drive">on the drive</string>
+    <string name="refresh_on_opening">update on opening</string>
+    <string name="refresh_on_opening_hint">new issues are looked for each time the news are opened</string>
+    <string name="no_refresh_on_opening">do not update on opening</string>
+    <string name="no_refresh_on_opening_hint">new issues come with « sync now » only</string>
+    <string name="looking_for_issues">looking for new issues…</string>
 </resources>

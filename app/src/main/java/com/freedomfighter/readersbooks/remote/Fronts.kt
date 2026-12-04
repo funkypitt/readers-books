@@ -8,8 +8,8 @@ package com.freedomfighter.readersbooks.remote
  * app's epub_front.
  */
 object Fronts {
-    /** One article of a front page: its headline, and its picture as the issue holds it (null: none, or too heavy). */
-    class Article(val title: String, val picture: ByteArray?)
+    /** One article of a front page: its headline, its picture as the issue holds it (null: none, or too heavy), and the path of its page in the issue. */
+    class Article(val title: String, val picture: ByteArray?, val path: String = "")
     class Front(val cover: ByteArray?, val articles: List<Article>)
 
     /** How many articles a front page names. */
@@ -91,7 +91,7 @@ object Fronts {
             val src = IMG.find(text)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
             val dir = if ('/' in path) path.substringBeforeLast('/') + "/" else ""
             if (articles.isEmpty()) lead = entries.getValue(path).size
-            articles += Article(title, src?.takeIf { !it.startsWith("data:") && "://" !in it }?.let { picture(News.normalize(dir + decoded(it))) })
+            articles += Article(title, src?.takeIf { !it.startsWith("data:") && "://" !in it }?.let { picture(News.normalize(dir + decoded(it))) }, path)
         }
         return Front(picture(cover), articles)
     }

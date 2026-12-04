@@ -226,4 +226,9 @@
     <string name="looking_for_more">идёт поиск… %1$d/%2$d</string>
     <string name="newest_first">сначала новые</string>
     <string name="on_the_drive">на диске</string>
+    <string name="refresh_on_opening">обновлять при открытии</string>
+    <string name="refresh_on_opening_hint">новые номера ищутся при каждом открытии новостей</string>
+    <string name="no_refresh_on_opening">не обновлять при открытии</string>
+    <string name="no_refresh_on_opening_hint">новые номера приходят только по «синхронизировать сейчас»</string>
+    <string name="looking_for_issues">поиск новых номеров…</string>
 </resources>

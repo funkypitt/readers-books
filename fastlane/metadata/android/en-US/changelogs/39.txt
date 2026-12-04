@@ -1,0 +1,1 @@
+On the newsstand, a tap on a headline opens the issue at that article. The newsstand is now how the news are shown unless « plain list » is chosen. Opening the news looks for new issues on the drive (the news' ⋯ menu turns it off).
