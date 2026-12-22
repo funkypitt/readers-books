@@ -180,6 +180,9 @@ fun LibraryScreen(nav: Nav, app: App) {
                     homeRows(nav, app) { followMenu = it }
                     // the tools, set apart from the books: two buttons, what the sync did or does under them,
                     // and what it asks for (a choice of folders, a scan to carry on, an error) in small print
+                    // a file opened with this app from another one: being read, or not readable
+                    if (nav.importing) item { Small("…", Modifier.padding(horizontal = rowPadH, vertical = rowPadV)) }
+                    else if (nav.importFailed) item { Small(stringResource(R.string.reader_unsupported), Modifier.padding(horizontal = rowPadH, vertical = rowPadV)) }
                     item(key = "tools") {
                         val state = progress?.let { p -> stringResource(R.string.scanning, p.folders, p.books) } ?: if (index.scannedAt > 0L) stringResource(R.string.scanned_at, dateLabel(index.scannedAt)) else null
                         Column(Modifier.padding(top = 10.dp, bottom = 4.dp)) {

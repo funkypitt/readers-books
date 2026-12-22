@@ -427,15 +427,15 @@ object HtmlText {
         val pictures = ArrayList<String>()
         var s = html
         s = comments.replace(s, "")
-        s = svgImage.replace(s) { m -> "<img src=\"${m.groupValues[1]}\"/>" }
-        s = img.replace(s) { m ->
+        s = svgImage.swap(s) { m -> "<img src=\"${m.groupValues[1]}\"/>" }
+        s = img.swap(s) { m ->
             image(m.groupValues[1])?.let {
                 if (styled) { pictures += m.value; "\n\n" + PICTURE_MARK + number(pictures.size - 1) + IMG + it + "\n\n" } else "\n\n$IMG$it\n\n"
             } ?: " "
         }
         s = dropBlocks.replace(s, " ")
-        s = headingOpen.replace(s) { m -> m.value + MARK + "H" }
-        s = classed.replace(s) { m ->
+        s = headingOpen.swap(s) { m -> m.value + MARK + "H" }
+        s = classed.swap(s) { m ->
             val c = m.groupValues[2].lowercase()
             when {
                 Regex("\\blead\\b|\\bchapo\\b|\\bstandfirst\\b").containsMatchIn(c) -> m.value + MARK + "L"
@@ -445,13 +445,13 @@ object HtmlText {
         }
         // a text that carries these control characters itself is left without emphasis, as it is
         val marked = s.none { it in ITALIC_ON..BOLD_OFF }
-        if (marked) s = emphasis.replace(s) { m ->
+        if (marked) s = emphasis.swap(s) { m ->
             val italic = m.groupValues[2].lowercase().let { it == "i" || it == "em" }
             if (m.groupValues[3].trimEnd().endsWith("/")) "" // <b/>: nothing to set
             else if (m.groupValues[1].isEmpty()) (if (italic) ITALIC_ON else BOLD_ON).toString() else (if (italic) ITALIC_OFF else BOLD_OFF).toString()
         }
         val tags = ArrayList<String>()
-        if (styled) s = anyTag.replace(s) { m -> tags += m.value; m.value + TAG_MARK + number(tags.size - 1) }
+        if (styled) s = anyTag.swap(s) { m -> tags += m.value; m.value + TAG_MARK + number(tags.size - 1) }
         s = lineBreak.replace(s, "\n")
         s = paragraphBreak.replace(s, "\n\n")
         s = anyTag.replace(s, "")
@@ -498,7 +498,7 @@ object HtmlText {
         var paras = ArrayList<Para>()
         var from = 0
         val raws = ArrayList<Traced>()
-        for (m in blankLine.findAll(text.chars)) { raws += text.slice(from, m.range.first); from = m.range.last + 1 }
+        blankLine.eachMatch(text.chars) { m -> raws += text.slice(from, m.start); from = m.end }
         raws += text.slice(from, text.chars.length)
         for (raw in raws) {
             val para = raw.lines(look?.let { l -> { at: Int -> l.hard(at) } })
@@ -728,7 +728,7 @@ object HtmlText {
             if (!re.containsMatchIn(chars)) return this
             val sb = StringBuilder(); val keep = ArrayList<Int>()
             var from = 0
-            for (m in re.findAll(chars)) { for (i in from until m.range.first) { sb.append(chars[i]); keep += at[i] }; from = m.range.last + 1 }
+            re.eachMatch(chars) { m -> for (i in from until m.start) { sb.append(chars[i]); keep += at[i] }; from = m.end }
             for (i in from until chars.length) { sb.append(chars[i]); keep += at[i] }
             return Traced(sb.toString(), keep.toIntArray())
         }
@@ -749,12 +749,13 @@ object HtmlText {
 
         companion object {
             /** Every run of these spaces made one plain space, as the text always was. */
-            fun collapse(text: CharSequence, spaces: Regex): Traced {
+            fun collapse(chars: CharSequence, spaces: Regex): Traced {
+                val text = chars.toString()
                 val sb = StringBuilder(text.length); val at = IntArray(text.length)
                 var n = 0; var from = 0
-                for (m in spaces.findAll(text)) {
-                    for (i in from until m.range.first) { sb.append(text[i]); at[n++] = i }
-                    sb.append(' '); at[n++] = m.range.first; from = m.range.last + 1
+                spaces.eachMatch(text) { m ->
+                    for (i in from until m.start) { sb.append(text[i]); at[n++] = i }
+                    sb.append(' '); at[n++] = m.start; from = m.end
                 }
                 for (i in from until text.length) { sb.append(text[i]); at[n++] = i }
                 return Traced(sb.toString(), at.copyOf(n))
@@ -781,7 +782,7 @@ object HtmlText {
     )
     private val entity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
 
-    fun decode(s: String): String = entity.replace(s) { m ->
+    fun decode(s: String): String = entity.swap(s) { m ->
         val e = m.groupValues[1]
         when {
             e.startsWith("#x") -> e.substring(2).toIntOrNull(16)?.let { cp -> String(Character.toChars(cp)) } ?: m.value

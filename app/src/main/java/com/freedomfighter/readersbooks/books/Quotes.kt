@@ -13,7 +13,7 @@ object Quotes {
 
     fun double(xml: String): String {
         if ('\'' !in xml) return xml
-        return TAG.replace(xml) { tag ->
+        return TAG.swap(xml) { tag ->
             if ('\'' !in tag.value) tag.value
             else ATTR.replace(tag.value) { a -> if (a.groups[3] == null) a.value else a.groupValues[1] + "\"" + a.groupValues[3] + "\"" }
         }

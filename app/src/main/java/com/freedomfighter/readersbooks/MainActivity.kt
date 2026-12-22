@@ -89,11 +89,12 @@ class MainActivity : ComponentActivity() {
         } ?: return
         intent?.action = null
         val app = application as App
-        nav.importing = true
+        nav.importing = true; nav.importFailed = false
         lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) { app.library.import(uri!!) }
             nav.importing = false
             nav.importFailed = r.isFailure
+            r.exceptionOrNull()?.let { android.util.Log.w("ReadersBooks", "import failed", it) }
             r.getOrNull()?.let { nav.home(); nav.openBook(it) }
         }
     }

@@ -1,0 +1,1 @@
+A book made of very long pages (several hundred thousand characters in one chapter) opens in a moment instead of minutes. With a library set up, a file opened from another app shows that it is being read, or that it could not be.

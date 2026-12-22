@@ -1,0 +1,1 @@
+Un livre fait de très longues pages (plusieurs centaines de milliers de caractères dans un chapitre) s'ouvre en un instant au lieu de plusieurs minutes. Avec une bibliothèque configurée, un fichier ouvert depuis une autre app montre qu'il est en cours de lecture, ou qu'il n'a pas pu être lu.
