@@ -34,8 +34,9 @@ object BookParser {
     }
 
     fun parse(file: File, format: BookFormat, fallbackTitle: String): Book {
+        val named = HashMap<String, Para>()   // the places links lead to, by the paragraph they are in
         val book = when (format) {
-            BookFormat.EPUB -> parseEpub(file, fallbackTitle)
+            BookFormat.EPUB -> parseEpub(file, fallbackTitle, named)
             BookFormat.MOBI -> parseMobi(file, fallbackTitle)
             BookFormat.FB2 -> parseFb2(file.readText(), fallbackTitle)
             BookFormat.TXT -> parseTxt(file.readText(), fallbackTitle)
@@ -45,12 +46,29 @@ object BookParser {
         val magazine = book.magazine?.let { m ->
             Magazine(m.articles.map { a -> Magazine.Article(firstPart[a.chapter], a.category, a.title, a.author, a.image) })
         }
-        return Book(book.title, chapters, magazine, book.where.mapValues { firstPart[it.value] })
+        val where = book.where.mapValues { firstPart[it.value] }
+        // each named place as a chapter and a character of it, now that the chapters are what they are
+        val anchors = HashMap<String, Book.Spot>()
+        if (named.isNotEmpty()) {
+            val spots = java.util.IdentityHashMap<Para, Book.Spot>()
+            chapters.forEachIndexed { ci, ch ->
+                var o = 0
+                for (bl in ch.blocks) if (bl is Block.Text) for (p in bl.paragraphs) { spots[p] = Book.Spot(ci, o); o += p.text.length + 1 } else o += 1
+            }
+            named.forEach { (key, p) -> spots[p]?.let { anchors[key] = it } }
+        }
+        val out = Book(book.title, chapters, magazine, where, anchors)
+        // a link that leads nowhere in this book is plain text
+        for (ch in chapters) for (bl in ch.blocks) if (bl is Block.Text) for (p in bl.paragraphs) {
+            val l = p.links ?: continue
+            p.links = l.filter { !it.target.startsWith(Book.INTERNAL) || out.spotOf(it.target) != null }.takeIf { it.isNotEmpty() }
+        }
+        return out
     }
 
     // ---- EPUB ------------------------------------------------------------------------
 
-    private fun parseEpub(file: File, fallbackTitle: String): Book {
+    private fun parseEpub(file: File, fallbackTitle: String, named: MutableMap<String, Para>): Book {
         ZipFile(file).use { zip ->
             fun read(path: String): String? {
                 val entry = zip.getEntry(path) ?: zip.getEntry(path.removePrefix("/")) ?: return null
@@ -118,11 +136,24 @@ object BookParser {
                 val path = resolve(dir, href)
                 val html = read(path) ?: return@forEachIndexed
                 val chapterDir = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-                val blocks = HtmlText.toBlocks(html, styleSheets(html, chapterDir)) { src ->
+                // a link: an address of the web as it is, a place of the book by its page's path
+                val marks = HtmlText.Marks { href ->
+                    when {
+                        href.isEmpty() -> null
+                        scheme.containsMatchIn(href) -> href.takeIf { webScheme.containsMatchIn(it) }
+                        else -> {
+                            val page = href.substringBefore('#')
+                            val place = href.substringAfter('#', "")
+                            Book.INTERNAL + normalize(if (page.isEmpty()) path else resolve(chapterDir, page)) + if (place.isEmpty()) "" else "#$place"
+                        }
+                    }
+                }
+                val blocks = HtmlText.toBlocks(html, styleSheets(html, chapterDir), marks = marks) { src ->
                     val p = resolve(chapterDir, src)
                     if (zip.getEntry(p) != null) p else null
                 }
                 if (blocks.isEmpty()) return@forEachIndexed
+                marks.named.forEach { (name, para) -> named.putIfAbsent(normalize(path) + "#" + name, para) }
                 val chapterTitle = titles[normalize(path)] ?: HtmlText.heading(html) ?: "${index + 1}"
                 chapterByPath[normalize(path)] = chapters.size
                 htmlByChapter += html
@@ -199,6 +230,8 @@ object BookParser {
     }
 
     private fun normalize(path: String) = path.substringBefore('#').lowercase()
+    private val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
+    private val webScheme = Regex("^(https?://|mailto:)", RegexOption.IGNORE_CASE)
 
     // ---- MOBI (PalmDoc) --------------------------------------------------------------
 
@@ -420,7 +453,7 @@ object HtmlText {
      * style attributes): the text itself is exactly what it is without them, so a place in it is
      * the same with or without. `fb2` sets FictionBook's own elements (poems, epigraphs…).
      */
-    fun toBlocks(html: String, rules: List<Css.Rule> = emptyList(), fb2: Boolean = false, image: (String) -> String?): List<Block> {
+    fun toBlocks(html: String, rules: List<Css.Rule> = emptyList(), fb2: Boolean = false, marks: Marks? = null, image: (String) -> String?): List<Block> {
         // a page that carries these characters itself is read as it is, without presentation
         val styled = html.none { it == TAG_MARK || it == PICTURE_MARK }
         val tree = if (styled) Tree(Css.Sheet(rules + pageRules(html, rules.size)), fb2) else null
@@ -464,6 +497,11 @@ object HtmlText {
         val rulesAt = ArrayList<Int>()       // <hr>, before the character at
         val gapsAt = ArrayList<Int>()        // FictionBook's <empty-line/>
         val pictureNode = HashMap<Int, Int>()
+        // links: what each character leads to (0 = nothing, else the target's number), and the named places
+        val linkAt = if (marks != null && tree != null) IntArray(s.length) else null
+        val targets = ArrayList<String>()
+        val namesAt = ArrayList<Pair<Int, String>>()
+        var link = 0
         var italic = 0; var bold = 0
         var i = 0
         while (i < s.length) {
@@ -471,6 +509,20 @@ object HtmlText {
             if (tree != null && (c == TAG_MARK || c == PICTURE_MARK) && i + 2 < s.length) {
                 val k = (s[i + 1].code - PUA) * PUA_SIZE + (s[i + 2].code - PUA)
                 if (c == TAG_MARK) tags.getOrNull(k)?.let { raw ->
+                    if (linkAt != null) {
+                        val t = raw.substring(raw.lastIndexOf('<'))
+                        val anchor = t.length > 2 && (t[1] == 'a' || t[1] == 'A') && (t[2].isWhitespace() || t[2] == '>')
+                        if (t.startsWith("</")) { if (t.length > 3 && (t[2] == 'a' || t[2] == 'A') && (t[3] == '>' || t[3].isWhitespace())) link = 0 }
+                        else if (anchor || "id=" in t) {
+                            val a = tree.attributes(t)
+                            a["id"]?.takeIf { it.isNotEmpty() }?.let { namesAt += plain.length to it }
+                            if (anchor) {
+                                a["name"]?.takeIf { it.isNotEmpty() }?.let { namesAt += plain.length to it }
+                                link = a["href"]?.let { marks!!.resolve(decode(it).trim()) }?.let { targets += it; targets.size } ?: 0
+                                if (t.endsWith("/>")) link = 0
+                            }
+                        }
+                    }
                     when (tree.tag(raw)) {
                         "br" -> if (plain.isNotEmpty() && plain[plain.length - 1] == '\n') hardAt += plain.length - 1
                         "hr" -> rulesAt += plain.length
@@ -489,6 +541,7 @@ object HtmlText {
             }
             setIn[plain.length] = ((if (italic > 0) Para.ITALIC else 0) or (if (bold > 0) Para.BOLD else 0)).toByte()
             if (nodeAt != null) nodeAt[plain.length] = tree!!.current
+            if (linkAt != null) linkAt[plain.length] = link
             plain.append(c)
         }
         // From here on every step is the plain text's, each character remembering where it came from.
@@ -498,6 +551,8 @@ object HtmlText {
         var paras = ArrayList<Para>()
         var from = 0
         val raws = ArrayList<Traced>()
+        var name = 0
+        var lastMade: Para? = null
         blankLine.eachMatch(text.chars) { m -> raws += text.slice(from, m.start); from = m.end }
         raws += text.slice(from, text.chars.length)
         for (raw in raws) {
@@ -517,11 +572,30 @@ object HtmlText {
             t = t.without(kindMark)
             if (t.chars == "---" || t.chars == "♦") { if (t.chars == "---") look?.ruleNext(); continue } // the pipeline's separators
             if (t.chars.isEmpty()) continue
-            if (look == null) paras += Para(t.chars, kind, t.styles { setIn[it].toInt() })
-            else look.paragraph(t, kind).let { (styles, l) -> paras += Para(t.chars, kind, styles, l) }
+            val links = linkAt?.let { t.links(it, targets) }
+            val made = if (look == null) Para(t.chars, kind, t.styles { setIn[it].toInt() }, links = links)
+            else look.paragraph(t, kind).let { (styles, l) -> Para(t.chars, kind, styles, l, links) }
+            paras += made
+            // the places named up to the end of this paragraph are in it (or just before it)
+            if (marks != null) {
+                val end = t.at.lastOrNull { it >= 0 } ?: -1
+                while (name < namesAt.size && namesAt[name].first <= end) { marks.named.putIfAbsent(namesAt[name].second, made); name++ }
+                lastMade = made
+            }
         }
+        if (marks != null) lastMade?.let { p -> while (name < namesAt.size) { marks.named.putIfAbsent(namesAt[name].second, p); name++ } }
         if (paras.isNotEmpty()) blocks += Block.Text(paras)
         return blocks
+    }
+
+    /**
+     * What a page says of its links, asked for by the caller: `resolve` makes of the address
+     * written in the page the target kept in [Para.Link] (null: not a link we follow), and
+     * `named` receives the places of the page that have a name (id, or name of an anchor), each
+     * with the paragraph it is in.
+     */
+    class Marks(val resolve: (String) -> String?) {
+        val named = LinkedHashMap<String, Para>()
     }
 
     /**
@@ -731,6 +805,20 @@ object HtmlText {
             re.eachMatch(chars) { m -> for (i in from until m.start) { sb.append(chars[i]); keep += at[i] }; from = m.end }
             for (i in from until chars.length) { sb.append(chars[i]); keep += at[i] }
             return Traced(sb.toString(), keep.toIntArray())
+        }
+
+        /** The words that lead somewhere, from what each character of the source leads to (0 = nothing). */
+        fun links(linkAt: IntArray, targets: List<String>): List<Para.Link>? {
+            var out: ArrayList<Para.Link>? = null
+            var i = 0
+            while (i < chars.length) {
+                val f = if (at[i] >= 0) linkAt[at[i]] else 0
+                var j = i + 1
+                while (j < chars.length && (if (at[j] >= 0) linkAt[at[j]] else f) == f) j++
+                if (f != 0) { val o = out ?: ArrayList<Para.Link>().also { out = it }; o += Para.Link(i, j, targets[f - 1]) }
+                i = j
+            }
+            return out
         }
 
         /** The runs of italic, bold and the rest, from what each character of the source was set in. */

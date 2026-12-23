@@ -412,6 +412,8 @@ private fun buildRun(block: Block.Text, from: Int, to: Int, base: Int, f: Frame,
         val end = sb.length
         place += p.text.length + 1
         val x = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        // words that lead somewhere are underlined
+        p.links?.forEach { k -> if (k.end > k.start) sb.setSpan(UnderlineSpan(), laidOf[k.start], laidOf[k.end], x) }
         if (look == null) {
             p.styles?.let { r -> for (q in r.indices step 3) setIn(sb, laidOf[r[q]], laidOf[r[q + 1]], r[q + 2] and Para.FLAGS) }
             // the reader's own indent, on every line of the paragraph

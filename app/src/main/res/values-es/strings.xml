@@ -8,6 +8,7 @@
     <string name="not_started">sin empezar</string>
     <string name="read">leer</string>
     <string name="chapters">capítulos</string>
+    <string name="back_to_passage">volver adonde estaba</string>
     <string name="contents">sumario</string>
     <string name="remove">quitar de la estantería</string>
     <string name="reader_unsupported">no se pudo leer este archivo</string>

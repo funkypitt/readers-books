@@ -1,0 +1,1 @@
+Links in a book work: they are underlined, a tap on one goes to its place in the book (a contents page, a note) or opens a web address in the browser. After following a link, back returns to where you were; the book's menu offers it too.

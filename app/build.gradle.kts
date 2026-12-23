@@ -13,8 +13,8 @@ android {
         applicationId = "com.freedomfighter.readersbooks"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "1.26.1"
+        versionCode = 41
+        versionName = "1.27.0"
     }
 
     buildTypes { release { isMinifyEnabled = false } }

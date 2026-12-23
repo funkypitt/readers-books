@@ -1,0 +1,1 @@
+Les liens d'un livre fonctionnent : ils sont soulignés, un toucher mène à leur passage dans le livre (table des matières, note) ou ouvre une adresse web dans le navigateur. Après avoir suivi un lien, retour ramène où vous étiez ; le menu du livre le propose aussi.

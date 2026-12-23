@@ -8,19 +8,34 @@ enum class ParaKind { NORMAL, HEADING, LEAD, SMALL }
  * marks the words set apart, as runs (start, end, flags) of the text, three numbers a run: the
  * flags are [ITALIC], [BOLD] and the others below, and a size in per cent in the bits from
  * [SIZE_SHIFT] (0 = the paragraph's own). `look` is how the book sets the paragraph (see
- * [Look]). Neither changes anything in the text itself.
+ * [Look]). `links` are the words that lead somewhere, see [Link]. None of them changes anything
+ * in the text itself.
  */
-class Para(val text: String, val kind: ParaKind = ParaKind.NORMAL, val styles: IntArray? = null, val look: Look? = null) {
+class Para(val text: String, val kind: ParaKind = ParaKind.NORMAL, val styles: IntArray? = null, val look: Look? = null, links: List<Link>? = null) {
+    /**
+     * Words that lead somewhere, from `start` to `end` of the text: `target` is an address of
+     * the web (http, https, mailto), or [Book.INTERNAL] and a place of the book ([Book.spotOf]).
+     */
+    class Link(val start: Int, val end: Int, val target: String)
+
+    var links: List<Link>? = links
+        internal set
+
+    private fun linksIn(from: Int, to: Int): List<Link>? = links?.mapNotNull { k ->
+        val a = maxOf(k.start, from); val b = minOf(k.end, to)
+        if (b > a) Link(a - from, b - from, k.target) else null
+    }?.takeIf { it.isNotEmpty() }
+
     /** The part of the paragraph from `from` to `to`, with its runs. */
     fun slice(from: Int, to: Int): Para {
         val l = look?.slice(from, to)
-        val s = styles ?: return Para(text.substring(from, to), kind, null, l)
+        val s = styles ?: return Para(text.substring(from, to), kind, null, l, linksIn(from, to))
         val runs = ArrayList<Int>()
         for (i in s.indices step 3) {
             val a = maxOf(s[i], from); val b = minOf(s[i + 1], to)
             if (b > a) { runs += a - from; runs += b - from; runs += s[i + 2] }
         }
-        return Para(text.substring(from, to), kind, if (runs.isEmpty()) null else runs.toIntArray(), l)
+        return Para(text.substring(from, to), kind, if (runs.isEmpty()) null else runs.toIntArray(), l, linksIn(from, to))
     }
     companion object {
         const val ITALIC = 1
@@ -129,12 +144,29 @@ sealed class Block {
     class Image(val source: String, val look: Look? = null) : Block()
 }
 
-/** A parsed book: paragraphs and images, no styles or links. */
 /**
+ * A parsed book: paragraphs and images.
  * `where`: in an EPUB, the chapter each of its pages begins with, by the page's path in the file
  * (in small letters) — how an article named from outside the book (the newsstand) is found.
+ * `anchors`: the places its links lead to, by page path, `#` and the name of the place.
  */
-class Book(val title: String, val chapters: List<Chapter>, val magazine: Magazine? = null, val where: Map<String, Int> = emptyMap()) {
+class Book(val title: String, val chapters: List<Chapter>, val magazine: Magazine? = null, val where: Map<String, Int> = emptyMap(),
+           val anchors: Map<String, Spot> = emptyMap()) {
+    /** A place of the book: a chapter and a character of it. */
+    class Spot(val chapter: Int, val charOffset: Int)
+
+    /** Where a link of the book leads: the place it names, else the top of its page; null for the web or nowhere. */
+    fun spotOf(target: String): Spot? {
+        if (!target.startsWith(INTERNAL)) return null
+        val key = target.substring(INTERNAL.length)
+        return anchors[key] ?: where[key.substringBefore('#')]?.let { Spot(it, 0) }
+    }
+
+    companion object {
+        /** What the target of a link inside the book begins with. */
+        const val INTERNAL = "book:"
+    }
+
     class Chapter(val title: String, val blocks: List<Block>) {
         val paragraphs: List<Para> get() = blocks.filterIsInstance<Block.Text>().flatMap { it.paragraphs }
         val length: Int = blocks.sumOf { if (it is Block.Text) it.length else 1 }

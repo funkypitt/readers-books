@@ -115,10 +115,13 @@ fun BookScreen(nav: Nav, app: App, id: String) {
     val books by app.library.books.collectAsState()
     val entry = books.firstOrNull { it.id == id }
     var menu by remember { mutableStateOf(false) }
+    // the places links were followed from, the last one last; `returning` counts the returns asked from the menu
+    val trail = remember(id) { androidx.compose.runtime.mutableStateListOf<Book.Spot>() }
+    var returning by remember(id) { mutableStateOf(0) }
     BackHandler { nav.pop() }
     if (entry == null) { nav.pop(); return }
     Page {
-        Reader(app, entry, onMenu = { menu = true }, onContents = { nav.toContents(id) })
+        Reader(app, entry, trail, returning, onMenu = { menu = true }, onContents = { nav.toContents(id) })
         if (menu) {
             val settings by app.prefs.settings.collectAsState()
             val current = if (settings.readerSp > 0) settings.readerSp else defaultReaderSp()
@@ -129,6 +132,7 @@ fun BookScreen(nav: Nav, app: App, id: String) {
             TextMenu(
                 title = entry.title,
                 items = buildList {
+                    if (trail.isNotEmpty()) add(MenuItem(stringResource(R.string.back_to_passage)) { returning++ })
                     if (entry.magazine) add(MenuItem(stringResource(R.string.contents)) { nav.toContents(id) })
                     else add(MenuItem(stringResource(R.string.chapters)) { nav.push(Screen.Chapters(id)) })
                     add(MenuItem(stringResource(R.string.larger_text), "$current → ${(current + 2).coerceAtMost(40)}") { app.prefs.setReaderSp((current + 2).coerceAtMost(40)) })
@@ -157,7 +161,7 @@ fun BookScreen(nav: Nav, app: App, id: String) {
 }
 
 @Composable
-private fun Reader(app: App, entry: Entry, onMenu: () -> Unit, onContents: () -> Unit) {
+private fun Reader(app: App, entry: Entry, trail: MutableList<Book.Spot>, returning: Int, onMenu: () -> Unit, onContents: () -> Unit) {
     val colors = LocalColors.current
     val typo = LocalTypo.current
     val settings by app.prefs.settings.collectAsState()
@@ -344,6 +348,54 @@ private fun Reader(app: App, entry: Entry, onMenu: () -> Unit, onContents: () ->
             return false
         }
         /** The picture of the page under a point of the screen, by its source, or null. */
+        // The links of the chapter, as places of it. A tap on the words of one follows it: to
+        // its place in the book (the place left is kept, back returns to it), or to the web.
+        val chapterLinks = remember(ch) {
+            val out = ArrayList<Para.Link>()
+            var o = 0
+            for (bl in ch.blocks) if (bl is Block.Text) for (p in bl.paragraphs) { p.links?.forEach { out += Para.Link(o + it.start, o + it.end, it.target) }; o += p.text.length + 1 } else o += 1
+            out
+        }
+        fun linkAt(pos: Offset): Para.Link? {
+            if (chapterLinks.isEmpty()) return null
+            val x = pos.x - (canvasPos.x - outerPos.x)
+            val y = pos.y - (canvasPos.y - outerPos.y)
+            val slop = with(density) { 6.dp.toPx() }
+            for (piece in pageDef.pieces) {
+                if (piece !is Piece.Lines || y < piece.y || y >= piece.y + piece.height) continue
+                if (piece.clip >= 0 && (x < piece.x || x >= piece.x + piece.clip)) continue
+                val l = piece.layout.getLineForVertical((y - piece.y).toInt() + piece.top).coerceIn(piece.first, piece.last)
+                val first = piece.toChapter(piece.layout.getLineStart(l))
+                val last = piece.toChapter(piece.layout.getLineEnd(l))
+                for (k in chapterLinks) {
+                    if (k.end <= first || k.start >= last) continue
+                    val x1 = piece.x + piece.xOf(l, piece.toLaid(maxOf(k.start, first)))
+                    val x2 = piece.x + if (k.end < last) piece.xOf(l, piece.toLaid(minOf(k.end, last))) else piece.layout.getLineRight(l)
+                    if (x >= minOf(x1, x2) - slop && x <= maxOf(x1, x2) + slop) return k
+                }
+                return null
+            }
+            return null
+        }
+        fun follow(k: Para.Link) {
+            val spot = b.spotOf(k.target)
+            if (spot == null) {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(k.target)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                return
+            }
+            tick()
+            trail += Book.Spot(chapter, layout.pageStartChar(safePage))
+            turns++; lastTurn = System.currentTimeMillis()
+            goTo(spot.chapter.coerceIn(0, b.chapters.size - 1), spot.charOffset); jumps++
+        }
+        fun comeBack() {
+            if (trail.isEmpty()) return
+            val spot = trail.removeAt(trail.size - 1)
+            turns++; lastTurn = System.currentTimeMillis()
+            goTo(spot.chapter.coerceIn(0, b.chapters.size - 1), spot.charOffset); jumps++
+        }
+        BackHandler(enabled = trail.isNotEmpty()) { comeBack() }
+        LaunchedEffect(returning) { if (returning > 0) comeBack() }
         fun pictureAt(pos: Offset): String? {
             val x = pos.x - (canvasPos.x - outerPos.x)
             val y = pos.y - (canvasPos.y - outerPos.y)
@@ -373,7 +425,7 @@ private fun Reader(app: App, entry: Entry, onMenu: () -> Unit, onContents: () ->
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { outerPos = it.positionInRoot() }
-                .pointerInput(layout, chapter, safePage, shown, headerBottom, entry.places) {
+                .pointerInput(layout, chapter, safePage, shown, headerBottom, entry.places, chapterLinks) {
                     // As on a reading tablet: a tap on the left third goes back, on the right third
                     // forward, in the middle it opens the book's menu — or, on a picture, the picture
                     // on the whole screen. A tap on a highlight opens it, except in a page-turn zone
@@ -403,6 +455,7 @@ private fun Reader(app: App, entry: Entry, onMenu: () -> Unit, onContents: () ->
                                 return@awaitEachGesture
                             }
                             if (lifted && !moved) {
+                                linkAt(down.position)?.let { follow(it); return@awaitEachGesture }
                                 val h = highlightAt(down.position)
                                 val zone = when { down.position.x < size.width / 3f -> -1; down.position.x > size.width * 2f / 3f -> 1; else -> 0 }
                                 val dx = canvasPos.x - outerPos.x
