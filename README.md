@@ -42,8 +42,9 @@ network is used only if you set up a library on your own drive. It extends the b
   stays on while a page is open, until fifteen minutes after the last turn.
 * Pictures in EPUBs are shown in the page, scaled to the text width and never cut; a tap in
   the middle of a picture shows it on the whole screen, to zoom with two fingers (a double tap
-  zooms in or back; a tap or back closes it) — the way to read a table. Styles and footnote
-  links are dropped; footnotes are small print. MOBI means PalmDoc; no PDF (a paper in PDF
+  zooms in or back; a tap or back closes it) — the way to read a table. The links of an
+  EPUB are underlined: a tap goes to their place in the book (contents page, note) or opens a
+  web address in the browser, and back returns to where you were. MOBI means PalmDoc; no PDF (a paper in PDF
   becomes an EPUB in the desktop app, and comes here through the library).
 * The library's page keeps apart what is a tool and what is books: **search** and **sync now**
   are two framed buttons, with what the sync did under them, and what the library asks for (a
