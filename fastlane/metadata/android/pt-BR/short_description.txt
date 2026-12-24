@@ -1,0 +1,1 @@
+Leitor de e-books em preto e branco para e-ink: EPUB, MOBI, FB2, TXT; WebDAV

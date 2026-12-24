@@ -1,0 +1,11 @@
+Um leitor de e-books em preto e branco, só texto, feito para celulares e-ink e para quem quer uma página e mais nada. Sem ícones, sem cores, sem imagem de fundo: branco sobre preto ou preto sobre branco, serif, sans ou mono, três tamanhos de texto. Faz parte da família de apps Reader's (Reader's Launcher, Notes, Tasks, Calendar…).
+
+A estante é uma lista: o título, onde vai a leitura, quando foi aberto pela última vez. Um toque para ler. A página é texto simples, cortada em linhas inteiras, nunca no meio de uma linha: a metade direita da tela avança, a esquerda recua, um toque longo abre o menu (capítulos, texto maior ou menor, texto dos livros sem serifa ou num tipo de leitura com serifa, voltar à estante, retirar da estante). A posição de leitura é memorizada por livro e sobrevive a uma mudança de tamanho de texto ou de tela. A tela fica ligada enquanto houver uma página aberta.
+
+Formatos: EPUB, MOBI (PalmDoc), FB2 e texto simples. As imagens são mostradas na página, ajustadas à largura do texto e nunca cortadas; um toque no meio de uma delas a mostra na tela inteira, para ampliar com dois dedos. Os estilos e os links de notas de rodapé são ignorados. Um número de revista (um EPUB cujo índice traz uma seção, um título e um autor por artigo) abre no seu índice: seções, títulos, autores e imagens de capa; um artigo é um capítulo. Um livro é aberto a partir da estante, de um gerenciador de arquivos (“abrir com”) ou compartilhando o arquivo com o app. Os livros são copiados para dentro do app, por isso o original pode mudar de lugar.
+
+Um widget padrão de tela inicial, para qualquer launcher, mostra o livro que está sendo lido; um toque continua na página atual. O Reader's Launcher mostra o mesmo no seu bloco de livro.
+
+Biblioteca opcional: os e-books do seu próprio drive (WebDAV: kDrive, Nextcloud…), listados por pasta; um livro é baixado ao ser tocado ou mantido no celular para ler sem conexão; os destaques, os comentários e a página em que está viajam com cada livro. A estante diz quanto espaço os livros ocupam e pode liberar os que não são abertos há meses. Sem conta, sem rastreamento; a rede só para essa biblioteca. Inglês, francês, alemão, espanhol, português, russo. Software livre, licença MIT.
+
+Pierre Gallaz · desenvolvido com Claude Code
